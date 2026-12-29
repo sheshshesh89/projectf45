@@ -5,11 +5,11 @@
 <header><div>PROJECT <b>45</b></div><button onclick="show(today)">Hoy</button></header>
 <div class="row hero"><h1>Hola, Shesh.</h1><input aria-label="Elegir fecha" type=date id=date></div>
 <div class=row><button onclick="week(-7)">‹</button><aside id=range></aside><button id=next onclick="week(7)">›</button></div><nav></nav>
-<main><section><div class=row><div><small id=day></small><h2>Mis compromisos</h2></div><div id=ring></div></div><div id=list></div><button class=cta id=closeDay onclick="edit('checkout')"></button></section>
+<section style="margin-bottom:16px"><small>Google Sheets · Wire</small><p id="status" role="status">Solo en este dispositivo</p><button id="connect" disabled>Conectar Google</button> <button id="sync" hidden>Sincronizar</button></section><main><section><div class=row><div><small id=day></small><h2>Mis compromisos</h2></div><div id=ring></div></div><div id=list></div><button class=cta id=closeDay onclick="edit('checkout')"></button></section>
 <div><section class=goal><small>8 AGO 2027</small><h1 id=count></h1><aside id=milestone></aside><svg viewBox="0 0 220 100" id=art></svg></section>
 <section style="margin-top:18px"><div class=row><h2>Fit at 45</h2><button onclick="edit('health')">Registrar</button></div><div id=stats></div></section>
 <section style="margin-top:18px"><small>Esta semana</small><h2 id=summary></h2><div id=bars style="display:flex;gap:8px;align-items:end;height:70px"></div><p>Compromisos cumplidos por día</p></section></div></main>
-<footer>V1.1 · Guardado local en este navegador · <button onclick="backup()">Exportar historial</button></footer>
+<footer>V1.2 · Copia local en este navegador · <button onclick="backup()">Exportar historial</button></footer>
 <dialog id=modal><form id=form><div class=row><h2 id=title></h2><button type=button onclick="modal.close()">✕</button></div><div id=fields></div><button class=cta>Guardar</button></form></dialog>
 <script>
 const $=s=>document.querySelector(s),iso=d=>d.toLocaleDateString('sv-SE'),dt=s=>new Date(s+'T12:00:00'),add=(s,n)=>{let d=dt(s);d.setDate(d.getDate()+n);return iso(d)},today=iso(new Date()),db=JSON.parse(localStorage.p45||'{}'),fmt=(s,o)=>dt(s).toLocaleDateString('es-MX',o),tasks=s=>[['Financial Freedom','Evité compras impulsivas'],['Fit at 45','Hoy no tomé alcohol'],['Peace of Mind','Me di un momento de calma'],...(dt(s).getDay()?[['CEO Mode','Cerré el trabajo a mi hora']]:[]),['Personal Growth','Disfruté música o lectura']],ratio=s=>tasks(s).filter(([k])=>db[s]?.[k]).length/tasks(s).length
@@ -17,7 +17,7 @@ let selected,mode
 $('#art').innerHTML=Array.from({length:32},(_,i)=>'<path d="M0 '+(100+i)+' Q50 '+(98-i)+' 104 '+(50+i*2)+' T220 '+(4+i*3)+'" fill="none" stroke="#ebc079" stroke-opacity=".5" stroke-width=".6"/>').join('')
 $('#date').max=today;$('#date').onchange=e=>show(e.target.value&&e.target.value<=today?e.target.value:today)
 function week(n){show(add(selected,n)>today?today:add(selected,n))}
-function save(){try{localStorage.p45=JSON.stringify(db)}catch{alert('No se pudo guardar. Exporta tu historial.')}show(selected)}
+function save(){try{localStorage.p45=JSON.stringify(db);queueSync()}catch{alert('No se pudo guardar. Exporta tu historial.')}show(selected)}
 function show(s){
 selected=s;$('#date').value=s
 let d=db[s]||{},days=Array.from({length:7},(_,i)=>add(s,i-(dt(s).getDay()+6)%7)),short=x=>fmt(x,{day:'numeric',month:'short'})
@@ -30,7 +30,7 @@ $('#list').innerHTML=tasks(s).map(([k,t])=>`<label><span><small>${k}</small>${t}
 $('#closeDay').textContent=d.closed?'Ver mi check-out ✓':'Hacer check-out · 19:00'
 let n=Math.round((dt('2027-08-08')-dt(today))/86400000)
 $('#count').textContent=n>0?n+' días':'45';$('#milestone').textContent=n>0?'Para mis 45':'Checkpoint'
-$('#stats').innerHTML='<p>F45 esta semana　<b>'+days.filter(x=>db[x]?.training==='F45').length+' / 3</b></p><p>Peso　'+(d.weight?d.weight+' kg':'—')+'　 ·　 WHOOP　'+(d.whoop?d.whoop+'%':'—')+'</p><p>Energía　'+(d.energy?d.energy+'/10':'—')+'　 ·　 '+(d.training||'Sin registro')+'</p>'
+$('#stats').innerHTML='<p>F45 esta semana　<b>'+days.filter(x=>db[x]?.training==='F45').length+' / 3</b></p><p>Peso　'+(d.weight?Number(d.weight)+' kg':'—')+'　 ·　 WHOOP　'+(d.whoop?Number(d.whoop)+'%':'—')+'</p><p>Energía　'+(d.energy?Number(d.energy)+'/10':'—')+'　 ·　 '+(['F45','Trekking','Otra','Descanso'].includes(d.training)?d.training:'Sin registro')+'</p>'
 $('#summary').textContent=days.filter(x=>db[x]?.closed).length+' de 7 días cerrados'
 $('#bars').innerHTML=days.map(x=>`<div style="flex:1;text-align:center;font-size:12px"><div style="border-radius:5px;background:${x===s?'#edc781':'#88744f'};height:${2+48*ratio(x)}px;margin-bottom:6px"></div>${fmt(x,{weekday:'short'})}</div>`).join('')
 }
@@ -41,4 +41,4 @@ $('#modal').showModal()}
 $('#form').onsubmit=e=>{e.preventDefault();Object.assign(db[selected]??={},Object.fromEntries(new FormData(e.target)),mode==='checkout'?{closed:true}:{});save();$('#modal').close()}
 function backup(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db,null,2)],{type:'application/json'}));a.download='Project45-'+today+'.json';a.click()}
 show(today)
-</script></html>
+</script><script src="sync.js"></script><script src="https://accounts.google.com/gsi/client" async defer></script></html>

@@ -1,5 +1,6 @@
 const baseURL='https://sheets.googleapis.com/v4/spreadsheets/1lTXcyY-4WGOaNHRTBZJXtKFhosB1DOSWYzpKMiOU0fA/values/Historial!A:G'
-const state=t=>$('#status').textContent=t
+const state=t=>{$('#status').textContent=t;$('#endStatus').textContent=t}
+let conflictChoice=null
 let token='',busy=false,again=false,timer,expiry
 const baseline=JSON.parse(localStorage.p45base||'{}')
 const clean=d=>JSON.stringify(d,Object.keys(d).sort())
@@ -32,13 +33,13 @@ async function read(){
 function queueSync(){
  clearTimeout(timer)
  state(token?'Guardando…':'Solo local · Conecta Google para subir tus cambios.')
- if(token)timer=setTimeout(sync,600)
+ if(token)timer=setTimeout(sync,950)
 }
 async function sync(){
  if(!token)return
  if(busy){again=true;return}
- if($('#modal').open)return state('Sincronización pendiente al cerrar el formulario.')
- busy=true;state('Sincronizando…')
+
+ busy=true;$("#conflict").hidden=true;state('Sincronizando…')
  try{
  const remote=await read()
  let pending=0,uploads=[]
@@ -50,7 +51,19 @@ async function sync(){
  db[day]=JSON.parse(cloud);baseline[day]=cloud;continue
  }
  if(cloud!==last){
- const answer=prompt('Dos versiones del '+day+'. Escribe LOCAL para subir la de aquí o SHEETS para usar la de Wire. Cancelar conserva ambas sin sincronizar.')
+ const answer=conflictChoice?.day===day&&conflictChoice.cloud===cloud?conflictChoice.answer:null
+ if(!answer){
+ if(!pending){
+ $('#conflict').hidden=false
+ $('#issue').textContent='Hay dos versiones del '+day+'. Elige cuál conservar como actual.'
+ const choose=answer=>{conflictChoice={day,cloud,answer};$('#conflict').hidden=true;sync()}
+ $('#local').onclick=()=>choose('LOCAL')
+ $('#remote').hidden=!cloud
+ $('#remote').onclick=()=>choose('SHEETS')
+ }
+ pending++;continue
+ }
+ conflictChoice=null
  if(answer==='SHEETS'&&cloud){localStorage['p45backup-'+day+'-'+Date.now()]=local;db[day]=JSON.parse(cloud);baseline[day]=cloud;continue}
  if(answer!=='LOCAL'){pending++;continue}
  }
@@ -67,12 +80,12 @@ async function sync(){
  if(confirmed[day]!==local)throw Error('Revisa las versiones del '+day)
  baseline[day]=local;persist()
  }
- state(pending?'Hay días pendientes de resolver. Pulsa Sincronizar.':'✓ Sheets verificado · '+new Date().toLocaleTimeString('es-MX'))
+ if(!again)state(pending?'Hay días pendientes de resolver. Pulsa Sincronizar.':'✓ Sheets verificado · '+new Date().toLocaleTimeString('es-MX'))
  }catch(e){state('Sin confirmar · '+(e instanceof SyntaxError?'Revisa el formato de Historial.':e.message)+' Reintenta la sincronización.')}
  finally{busy=false;if(again){again=false;queueSync()}}
 }
 function persist(){localStorage.p45=JSON.stringify(db);localStorage.p45base=JSON.stringify(baseline);show(selected)}
-$('#modal').addEventListener('close',()=>{if(token)queueSync()})
+
 $('#sync').onclick=sync
 window.addEventListener('online',sync)
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()})

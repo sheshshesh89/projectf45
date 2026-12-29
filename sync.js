@@ -1,106 +1,102 @@
-const baseURL='https://sheets.googleapis.com/v4/spreadsheets/1lTXcyY-4WGOaNHRTBZJXtKFhosB1DOSWYzpKMiOU0fA/values/Historial!A:G'
-const state=t=>{$('#status').textContent=t;$('#endStatus').textContent=t}
-let conflictChoice=null
-let token='',busy=false,again=false,timer,expiry
-const baseline=JSON.parse(localStorage.p45base||'{}')
-const clean=d=>JSON.stringify(d,Object.keys(d).sort())
-function disconnect(){
- token='';$('#connect').hidden=false;$('#sync').hidden=true
- state('Solo local · Reconecta Google para sincronizar.')
+const url='https://sheets.googleapis.com/v4/spreadsheets/1lTXcyY-4WGOaNHRTBZJXtKFhosB1DOSWYzpKMiOU0fA/values/Historial!A:G'
+const base=JSON.parse(localStorage.getItem('p45base')||'{}')
+let token='',running=false,retry=false,timer,expire,auth,revision=0
+const clean=o=>JSON.stringify(o,Object.keys(o).sort())
+function status(s,ok=false){
+ $('#status').textContent=$('#bottom').textContent=s
+ $('#cloud').classList.toggle('ok',ok)
+ $('#connect').textContent=token?'Sincronizar':'Conectar Google'
+ $('#cloud').title=$('#cloud').ariaLabel=$('#connect').textContent
 }
-async function sheets(row){
- const r=await fetch(baseURL+(row?':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS':''),{
- method:row?'POST':'GET',cache:'no-store',signal:AbortSignal.timeout(20000),
- headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
- body:row?JSON.stringify({values:[row]}):undefined})
- if(r.status===401){disconnect();throw Error('Reconecta Google.')}
- if(!r.ok)throw Error(r.status===403?'Verifica la cuenta de Wire y los permisos.':'Sheets no disponible.')
+function store(){
+ localStorage.setItem('p45',JSON.stringify(data))
+ localStorage.setItem('p45base',JSON.stringify(base))
+}
+function save(){
+ revision++
+ try{store()}catch{status('Sin espacio local. Exporta tu historial.');return}
+ status(token?'Guardando…':'Solo local · Conecta Google')
+ clearTimeout(timer);if(token)timer=setTimeout(sync,1100)
+}
+function disconnect(){token='';status('Solo local · Reconecta Google')}
+async function sheets(rows){
+ const r=await fetch(url+(rows?':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS':''),{method:rows?'POST':'GET',cache:'no-store',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:rows?JSON.stringify({values:rows}):undefined,signal:AbortSignal.timeout(20000)})
+ if(r.status===401)disconnect()
+ if(!r.ok)throw Error(r.status===403?'Revisa los permisos de Wire':'Sheets sin confirmar')
  return r.json()
 }
 async function read(){
  const {values}=await sheets()
- if(values?.[0]?.[6]!=='Registro JSON')throw Error('Revisa la pestaña Historial.')
- const result={}
+ if(values?.[0]?.[6]!=='Registro JSON')throw Error('Revisa Historial')
+ const out={}
  for(const row of values.slice(1)){
  if(!row.length)continue
- if(!/^\d{4}-\d\d-\d\d$/.test(row[0]))throw Error('Fecha inválida en Historial.')
- const d=JSON.parse(row[6])
- if(!d||typeof d!=='object'||Array.isArray(d)||Object.values(d).some(x=>!['string','number','boolean'].includes(typeof x)))throw Error('Revisa el registro '+row[0])
- result[row[0]]=clean(d)
+ const o=JSON.parse(row[6])
+ if(!/^\d{4}-\d\d-\d\d$/.test(row[0])||!o||typeof o!=='object'||Array.isArray(o)||Object.values(o).some(x=>!['number','string','boolean'].includes(typeof x)))throw Error('Registro inválido')
+ out[row[0]]=clean(o)
  }
- return result
+ return out
 }
-function queueSync(){
- clearTimeout(timer)
- state(token?'Guardando…':'Solo local · Conecta Google para subir tus cambios.')
- if(token)timer=setTimeout(sync,950)
+function conflict(s,l,c){
+ $('#conflict').hidden=false
+ $('#conflict p').textContent='Dos versiones del '+s+'. Elige cuál conservar.'
+ $('#theirs').hidden=!c
+ function resolve(useCloud){
+ if(clean(data[s])!==l)return sync()
+ localStorage.setItem('p45backup-'+s+'-'+Date.now(),l)
+ if(useCloud)data[s]=JSON.parse(c)
+ base[s]=c;$('#conflict').hidden=true;render();save()
+ }
+ $('#mine').onclick=()=>resolve(false);$('#theirs').onclick=()=>resolve(true)
 }
 async function sync(){
  if(!token)return
- if(busy){again=true;return}
-
- busy=true;$("#conflict").hidden=true;state('Sincronizando…')
+ if(running){retry=true;return}
+ running=true;const rev=revision
+ status('Sincronizando…')
  try{
- const remote=await read()
- let pending=0,uploads=[]
- for(const day of new Set([...Object.keys(remote),...Object.keys(db)])){
- if(!/^\d{4}-\d\d-\d\d$/.test(day))continue
- const local=db[day]&&clean(db[day]),cloud=remote[day],last=baseline[day]
- if(local===cloud){baseline[day]=cloud;continue}
- if(cloud&&(!local||local===last)){
- db[day]=JSON.parse(cloud);baseline[day]=cloud;continue
+ const cloud=await read(),pending=[],conflicts=[]
+ let redraw=false
+ $('#conflict').hidden=true
+ for(const s of new Set([...Object.keys(cloud),...Object.keys(data)])){
+ if(!/^\d{4}-\d\d-\d\d$/.test(s))continue
+ const l=data[s]&&clean(data[s]),c=cloud[s]
+ if(l===c){base[s]=c;continue}
+ if(c&&(!l||l===base[s])){
+ if(s===day&&$('main').contains(document.activeElement)&&document.activeElement.matches('textarea,input')){status('Actualización pendiente');document.activeElement.addEventListener('blur',sync,{once:true});return}
+ data[s]=JSON.parse(c);base[s]=c;if(s===day)redraw=true
+ }else if(c!==base[s])conflicts.push([s,l,c])
+ else if(l){let d=data[s];pending.push([s,new Date().toISOString(),d.win||'',d.release||'',d.training||'',d.energy||'',l])}
  }
- if(cloud!==last){
- const answer=conflictChoice?.day===day&&conflictChoice.cloud===cloud?conflictChoice.answer:null
- if(!answer){
- if(!pending){
- $('#conflict').hidden=false
- $('#issue').textContent='Hay dos versiones del '+day+'. Elige cuál conservar como actual.'
- const choose=answer=>{conflictChoice={day,cloud,answer};$('#conflict').hidden=true;sync()}
- $('#local').onclick=()=>choose('LOCAL')
- $('#remote').hidden=!cloud
- $('#remote').onclick=()=>choose('SHEETS')
+ store();if(redraw)render();else paint()
+ if(conflicts.length)conflict(...conflicts[0])
+ if(pending.length){
+ await sheets(pending)
+ const check=await read()
+ for(const row of pending){
+ if(check[row[0]]!==row[6])throw Error('Revisa las versiones')
+ base[row[0]]=row[6]
  }
- pending++;continue
+ store()
  }
- conflictChoice=null
- if(answer==='SHEETS'&&cloud){localStorage['p45backup-'+day+'-'+Date.now()]=local;db[day]=JSON.parse(cloud);baseline[day]=cloud;continue}
- if(answer!=='LOCAL'){pending++;continue}
- }
- if(local)uploads.push([day,local])
- }
- persist()
- for(const [day,local] of uploads){
- const d=JSON.parse(local)
- if(clean(db[day])!==local){again=true;continue}
- const latest=await read()
- if(latest[day]!==remote[day]){again=true;continue}
- await sheets([day,new Date().toISOString(),d.win||'',d.release||'',d.training||'',d.energy||'',local])
- const confirmed=await read()
- if(confirmed[day]!==local)throw Error('Revisa las versiones del '+day)
- baseline[day]=local;persist()
- }
- if(!again)state(pending?'Hay días pendientes de resolver. Pulsa Sincronizar.':'✓ Sheets verificado · '+new Date().toLocaleTimeString('es-MX'))
- }catch(e){state('Sin confirmar · '+(e instanceof SyntaxError?'Revisa el formato de Historial.':e.message)+' Reintenta la sincronización.')}
- finally{busy=false;if(again){again=false;queueSync()}}
+ if(rev!==revision)retry=true
+ else if(conflicts.length)status('Versiones pendientes')
+ else status('✓ Sheets verificado',true)
+ }catch(e){status('Sin confirmar · '+e.message)}
+ finally{running=false;if(retry){retry=false;clearTimeout(timer);timer=setTimeout(sync,1100)}}
 }
-function persist(){localStorage.p45=JSON.stringify(db);localStorage.p45base=JSON.stringify(baseline);show(selected)}
-
-$('#sync').onclick=sync
+function connect(){if(token)sync();else if(auth)auth.requestAccessToken({prompt:'select_account'});else status('Revisa Google y GOOGLE_CLIENT_ID')}
+$('#connect').onclick=$('#cloud').onclick=connect
 window.addEventListener('online',sync)
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()})
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(iso(new Date())!==today&&day===today)change(iso(new Date()));sync()}})
 window.addEventListener('load',async()=>{
  try{
  const {clientId}=await (await fetch('/api/config',{cache:'no-store'})).json()
  if(!clientId)throw Error()
- const auth=google.accounts.oauth2.initTokenClient({client_id:clientId,scope:'https://www.googleapis.com/auth/spreadsheets',
- callback:r=>{
+ auth=google.accounts.oauth2.initTokenClient({client_id:clientId,scope:'https://www.googleapis.com/auth/spreadsheets',callback:r=>{
  if(!r.access_token)return disconnect()
- token=r.access_token;clearTimeout(expiry);expiry=setTimeout(disconnect,Math.max(1,r.expires_in-30)*1000)
- $('#connect').hidden=true;$('#sync').hidden=false;sync()
+ token=r.access_token;clearTimeout(expire);expire=setTimeout(disconnect,Math.max(1,r.expires_in-30)*1000);sync()
  },error_callback:disconnect})
- $('#connect').disabled=false
- $('#connect').onclick=()=>auth.requestAccessToken({prompt:'select_account'})
- state('Conecta tu cuenta de Wire para cargar Sheets y subir los registros locales.')
- }catch{state('Solo local · Falta configurar Google en Vercel o cargar el inicio de sesión.')}
+ status('Solo local · Wire')
+ }catch{status('Solo local · Revisa Google y Vercel')}
 })

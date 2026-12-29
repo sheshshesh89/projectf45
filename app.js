@@ -1,61 +1,57 @@
-const $=s=>document.querySelector(s),iso=d=>d.toLocaleDateString('sv-SE'),dt=s=>new Date(s+'T12:00:00'),add=(s,n)=>{let d=dt(s);d.setDate(d.getDate()+n);return iso(d)},fmt=(s,o)=>dt(s).toLocaleDateString('es-MX',o),db=JSON.parse(localStorage.p45||'{}')
-let today=iso(new Date()),selected=today
-const habits=['Fit at 45','Peace of Mind','Financial Freedom','CEO Mode','Personal Growth']
-const habit=(i,t)=>'<label>'+t+'<input type=checkbox name="'+habits[i]+'"></label>'
-const choices=(key,arr,compact=true)=>'<div class="'+(compact?'picks':'')+'">'+arr.map(v=>'<label class=choice><input type=radio name="'+key+'" value="'+v+'">'+v+'</label>').join('')+'</div>'
-const range=(key,t)=>'<div class=row><h3>'+t+'</h3><output id="'+key+'Val">—</output></div><input type=range min=1 max=10 name="'+key+'" aria-label="'+t+'"><aside class=row><span>1 · Baja</span><span>10 · Alta</span></aside>'
-const section=(n,title,html)=>'<section id="s'+n+'"><div class=intro><small>'+ (n===7?'Check-out / 19:00':'0'+n+' / 06')+'</small><h2>'+title+'</h2></div><div class=body>'+html+'</div></section>'
-const note=(key,title,placeholder)=>'<h3>'+title+'</h3><textarea aria-label="'+title+'" name="'+key+'" placeholder="'+placeholder+'"></textarea>'
-$('main').innerHTML=section(1,'Fit at 45','<aside id=trainingCount></aside><label>Peso · kg<input type=number min=1 step=0.1 name=weight placeholder="—"></label><label>WHOOP Recovery · %<input type=number min=0 max=100 name=whoop placeholder="—"></label>'+range('energy','Energía')+'<h3>Actividad</h3>'+choices('training',['F45','Trekking','Otra','Descanso'])+note('food','¿Qué comiste?','Desayuno, comida y cena…')+habit(0,'Hoy no tomé alcohol'))+
-section(2,'Peace of Mind','<h3>¿Cómo te sentiste hoy?</h3>'+choices('mood',['Agotado','Inquieto','Neutral','Tranquilo','Feliz'])+range('anxiety','Ansiedad')+habit(1,'Me di un momento de calma'))+
-section(3,'Life with Jan','<h3>¿Hoy estuve presente para Jan y nuestra familia?</h3>'+choices('lifeWithJan',['Sí, disfrutamos un momento juntos','Fue un día normal y tranquilo','Estuve demasiado absorbido por otras cosas','Necesito reconectar'],false))+
-section(4,'Financial Freedom',habit(2,'Evité compras impulsivas'))+section(5,'CEO Mode',habit(3,'Cerré el trabajo a mi hora'))+section(6,'Personal Growth',habit(4,'Disfruté música o lectura'))+
-section(7,'Mi día',note('win','¿Qué disfrutaste hoy?','Un momento que quiero recordar…')+note('release','¿Qué puedes soltar esta noche?','Lo dejo aquí…')+'<button id=finish></button><aside id=endStatus role=status></aside>')
-const fields=[...document.querySelectorAll('main input,main textarea')]
-function summary(){
- const d=db[selected]||{},sun=dt(selected).getDay()===0,keys=habits.filter(k=>!sun||k!=='CEO Mode'),p=Math.round(keys.filter(k=>d[k]).length*100/keys.length)
- $('#ring').style.background='conic-gradient(white '+p+'%,#333 0)';$('#ring span').textContent=p+'%';$('#ring').title='Compromisos del día'
- $('#s5').hidden=sun
- const days=Array.from({length:7},(_,i)=>add(selected,i-(dt(selected).getDay()+6)%7)),short=x=>fmt(x,{day:'numeric',month:'short'})
- $('#week').textContent=short(days[0])+' — '+short(days[6]);$('#next').disabled=days[6]>=today
- $('#trainingCount').textContent='F45 esta semana · '+days.filter(x=>db[x]?.training==='F45').length+' / 3'
- $('nav').innerHTML=days.map((x,i)=>'<button data-date="'+x+'" aria-current="'+(x===selected)+'" class="'+(db[x]?.closed?'done':'')+'" '+(x>today?'disabled':'')+'>'+'LMXJVSD'[i]+'<b>'+dt(x).getDate()+'</b></button>').join('')
- $('#finish').textContent=d.closed?'Día cerrado ✓':'Cerrar mi día ↗'
- $('#finish').disabled=!!d.closed
+
+const $=s=>document.querySelector(s),icon=d=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+d+'"/></svg>',pen=icon('M4 16L17 3l4 4L8 20l-5 1zM14 6l4 4')
+$('#cloud').innerHTML=icon('M7 19H6a5 5 0 0 1-1-10A7 7 0 0 1 18 8a5.5 5.5 0 0 1 0 11H7M9 13l2 2 4-4')
+const data=JSON.parse(localStorage.getItem('p45')||'{}')
+const iso=d=>d.toLocaleDateString('sv-SE'),dt=s=>new Date(s+'T12:00:00'),add=(s,n)=>{let d=dt(s);d.setDate(d.getDate()+n);return iso(d)}
+let today=iso(new Date()),day=today
+const names={sport:'training',jan:'lifeWithJan',alcohol:'Fit at 45',money:'Financial Freedom',music:'Personal Growth',calm:'Peace of Mind',work:'CEO Mode'}
+const choices={sport:['F45','Trekking','Otra','Descanso'],jan:['Sí, disfrutamos un momento juntos','Fue un día normal y tranquilo','Estuve demasiado absorbido por otras cosas','Necesito reconectar'],mood:['Agotado','Inquieto','Neutral','Tranquilo','Feliz']}
+function value(k,i){return choices[k]?choices[k][i]:k==='alcohol'?i===0:i===1}
+const get=()=>(data[day]??={}),section=(name,extra='')=>'<section><h2>'+name+'</h2>'+extra+'</section>',card=x=>'<article>'+x+'</article>'
+const group=(key,labels,kind='chips')=>'<div class="'+kind+'">'+labels.map((s,i)=>'<button type=button data-key="'+key+'" data-i="'+i+'">'+s+'</button>').join('')+'</div>'
+const binary=(k,t)=>card('<div class=line><h3>'+t+'</h3><button aria-label="No" data-key="'+k+'" data-i="0">×</button><button aria-label="Sí" data-key="'+k+'" data-i="1">✓</button></div>')
+const scale=(k,t,symbol)=>'<label><span class=row><span class="row left">'+icon(symbol)+t+'</span><output id="'+k+'"></output></span><input type=range name="'+k+'" min=1 max=10 aria-label="'+t+'"></label>'
+const note=(k,t,h)=>card('<label><span class="row left">'+pen+t+'</span><textarea rows=2 name="'+k+'" placeholder="'+h+'"></textarea></label>')
+const metric=(k,t,d)=>'<label>'+icon(d)+'<span><small>'+t+'</small><input type=text inputmode=decimal placeholder="—" name="'+k+'"></span></label>'
+function calendar(){
+ const start=add(day,-13)
+ $('nav').innerHTML=Array.from({length:14},(_,i)=>{let s=add(start,i),d=dt(s);return '<button data-day="'+s+'">'+['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'][d.getDay()]+'<strong>'+d.getDate()+'</strong><i></i></button>'}).join('')
+ $('nav').scrollLeft=$('nav').scrollWidth
+ $('#date').textContent=(day===today?'Hoy · ':'')+dt(day).toLocaleDateString('es-MX',{day:'numeric',month:'long',year:'numeric'})
+ $('#next').disabled=day===today
+ let hr=new Date().getHours(),n=Math.round((dt('2027-08-08')-dt(today))/86400000)
+ $('h1').textContent=(hr<12?'Buenos días':hr<19?'Buenas tardes':'Buenas noches')+', Shesh.'
+ $('header p').textContent=n>0?n+' días para tus 45':'Project 45 · 2027'
 }
-function show(s){
- selected=s
- $('time').textContent=fmt(s,{weekday:'long',day:'numeric',month:'long',year:'numeric'})
- let n=Math.round((dt('2027-08-08')-dt(today))/86400000)
- $('#count').textContent=n>0?n+' days left.':'45 años.'
- for(const e of fields){
- const v=db[s]?.[e.name]
- if(e.type==='checkbox')e.checked=!!v
- else if(e.type==='radio')e.checked=e.value===v
- else if(e.type==='range'){e.value=v||5;$('#'+e.name+'Val').textContent=v||'—'}
- else if(e.value!==(v??''))e.value=v??''
- }
- summary()
+function change(s){today=iso(new Date());day=s>today?today:s;calendar();render()}
+$('#back').onclick=()=>change(add(day,-7))
+$('#next').onclick=()=>change(add(day,7))
+$('#date').onclick=()=>change(iso(new Date()))
+function render(){
+ $('#body').innerHTML=section('Fit at 45','<div class=row><span class=dial></span><span id=progress></span></div>')+
+ card('<div class=metrics>'+metric('weight','Peso','M4 7Q12 0 20 7v12q0 2-2 2H6q-2 0-2-2zM9 10a3 3 0 1 0 6 0a3 3 0 1 0-6 0M12 10l1-2')+metric('whoop','WHOOP','M2 12h5l4-9 4 18 3-9h4')+'</div>'+scale('energy','Energía','M14 2L4 14h7l-1 8 10-12h-7z'))+
+ card('<h3>¿Entrenaste hoy?</h3>'+group('sport',['F45','Trekking','Otra','Descanso']))+binary('alcohol','¿Tomaste alcohol?')+note('food','¿Qué comiste?','Desayuno, comida y cena…')+
+ section('Peace of Mind')+card('<h3>¿Cómo te sentiste hoy?</h3>'+group('mood',['Agotado','Inquieto','Neutral','Tranquilo','Feliz'],'options'))+card(scale('anxiety','Ansiedad','M2 12q5-15 10 0t10 0'))+binary('calm','¿Tuviste un momento de calma?')+
+ section('Life with Jan '+icon('M12 21L3 12C-3 4 7-1 12 6C17-1 27 4 21 12z'))+card('<h3>¿Hoy estuve presente para Jan y nuestra familia?</h3>'+group('jan',['Sí, disfrutamos un momento juntos','Fue un día normal y tranquilo','Estuve demasiado absorbido por otras cosas','Necesito reconectar'],'options'))+
+ section('Financial Freedom')+binary('money','¿Evitaste compras impulsivas?')+((dt(day).getDay()===0)?'':section('CEO Mode')+binary('work','¿Cerraste el trabajo a tu hora?'))+section('Personal Growth')+binary('music','¿Disfrutaste música o lectura?')+
+ section('Mi día')+note('win','¿Qué disfrutaste hoy?','Un momento para recordar…')+note('release','¿Qué puedes soltar esta noche?','Escribe aquí…')
+ document.querySelectorAll('input,textarea').forEach(e=>{e.value=data[day]?.[e.name]??(e.type==='range'?5:'');if(e.inputMode==='decimal'){let unit=e.name==='weight'?' kg':'%';e.onfocus=()=>e.value=data[day]?.[e.name]||'';e.onblur=()=>e.value=data[day]?.[e.name]?data[day]?.[e.name]+unit:'';e.onblur()}})
+ paint()
 }
-function update(key,value){
- const d=db[selected]??={}
- d[key]=value
- try{localStorage.p45=JSON.stringify(db);queueSync()}catch{state('No se pudo guardar. Exporta tu historial.')}
- summary()
+function paint(){
+ const d=data[day]||{}
+ document.querySelectorAll('[data-key]').forEach(e=>{let active=d[names[e.dataset.key]||e.dataset.key]===value(e.dataset.key,+e.dataset.i);e.classList.toggle('yes',active);e.setAttribute('aria-pressed',active)})
+ document.querySelectorAll('[data-day]').forEach(e=>{e.classList.toggle('on',e.dataset.day===day);e.classList.toggle('done',!!data[e.dataset.day]?.closed)})
+ document.querySelectorAll('input[type=range]').forEach(e=>{let n=d[e.name];$('#'+e.name).textContent=n?n+'/10':'—';e.style.setProperty('--v',n?(n-1)/9*100+'%':'0%')})
+ let n=Array.from({length:7},(_,i)=>data[add(day,i-(dt(day).getDay()+6)%7)]?.training==='F45').filter(Boolean).length
+ $('#progress').textContent=n+'/3 F45';$('.dial').style.setProperty('--v',Math.min(100,n/3*100)+'%')
+ $('#finish').textContent=d.closed?'Día cerrado ✓':'Cerrar mi día';$('#finish').disabled=!!d.closed
 }
-$('main').oninput=event=>{
- const e=event.target
- if(!e.name)return
- if(!e.validity.valid){e.reportValidity();return}
- if(e.type==='range')$('#'+e.name+'Val').textContent=e.value
- update(e.name,e.type==='checkbox'?e.checked:e.value)
-}
-$('#finish').onclick=()=>{for(const e of fields)if(!e.reportValidity())return;update('closed',true)}
-$('nav').onclick=e=>{const s=e.target.closest('button')?.dataset.date;if(s&&s<=today)show(s)}
-function move(n){const s=add(selected,n);show(s>today?today:s)}
-$('#prev').onclick=()=>move(-7);$('#next').onclick=()=>move(7);$('#today').onclick=()=>show(today=iso(new Date()))
-let start
-$('nav').ontouchstart=e=>start=e.touches[0].clientX
-$('nav').ontouchend=e=>{const dx=e.changedTouches[0].clientX-start;if(Math.abs(dx)>50)move(dx<0?7:-7)}
-function backup(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db,null,2)],{type:'application/json'}));a.download='Project45-'+today+'.json';a.click()}
-show(today)
+document.onclick=e=>{let b=e.target.closest('button');if(!b)return;let {key,i,day:s}=b.dataset;if(s){day=s;$('#date').textContent=dt(day).toLocaleDateString('es-MX',{dateStyle:'long'});$('#next').disabled=day===today;render();return}
+if(key){const k=names[key]||key,v=value(key,+i);if(get()[k]===v)delete get()[k];else get()[k]=v}
+else if(b.id==='finish')get().closed=true;else return
+paint();save()}
+document.oninput=e=>{let f=e.target;get()[f.name]=f.inputMode==='decimal'?f.value.replace(',','.').replace(/[^0-9.]/g,''):f.value;paint();save()}
+
+$('#export').onclick=()=>{let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));a.download='Project45-'+today+'.json';a.click()}
+change(today)

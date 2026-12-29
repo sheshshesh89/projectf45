@@ -6,7 +6,7 @@ const iso=d=>d.toLocaleDateString('sv-SE'),dt=s=>new Date(s+'T12:00:00'),add=(s,
 let today=iso(new Date()),day=today
 const names={sport:'training',jan:'lifeWithJan',alcohol:'Fit at 45',money:'Financial Freedom',music:'Personal Growth',calm:'Peace of Mind',work:'CEO Mode'}
 const choices={sport:['F45','Trekking','Otra','Descanso'],jan:['Sí, disfrutamos un momento juntos','Fue un día normal y tranquilo','Estuve demasiado absorbido por otras cosas','Necesito reconectar'],mood:['Agotado','Inquieto','Neutral','Tranquilo','Feliz']}
-function value(k,i){return choices[k]?choices[k][i]:k==='alcohol'?i===0:i===1}
+function value(k,i){return choices[k]?choices[k][i]:(k==='alcohol'||k==='money')?i===0:i===1}
 const get=()=>(data[day]??={}),section=(name,extra='')=>'<section><h2>'+name+'</h2>'+extra+'</section>',card=x=>'<article>'+x+'</article>'
 const group=(key,labels,kind='chips')=>'<div class="'+kind+'">'+labels.map((s,i)=>'<button type=button data-key="'+key+'" data-i="'+i+'">'+s+'</button>').join('')+'</div>'
 const binary=(k,t)=>card('<div class=line><h3>'+t+'</h3><button aria-label="No" data-key="'+k+'" data-i="0">×</button><button aria-label="Sí" data-key="'+k+'" data-i="1">✓</button></div>')
@@ -33,7 +33,7 @@ function render(){
  card('<h3>¿Entrenaste hoy?</h3>'+group('sport',['F45','Trekking','Otra','Descanso']))+binary('alcohol','¿Tomaste alcohol?')+note('food','¿Qué comiste?','Desayuno, comida y cena…')+
  section('Peace of Mind')+card('<h3>¿Cómo te sentiste hoy?</h3>'+group('mood',['Agotado','Inquieto','Neutral','Tranquilo','Feliz'],'options'))+card(scale('anxiety','Ansiedad','M2 12q5-15 10 0t10 0'))+binary('calm','¿Tuviste un momento de calma?')+
  section('Life with Jan '+icon('M12 21L3 12C-3 4 7-1 12 6C17-1 27 4 21 12z'))+card('<h3>¿Hoy estuve presente para Jan y nuestra familia?</h3>'+group('jan',['Sí, disfrutamos un momento juntos','Fue un día normal y tranquilo','Estuve demasiado absorbido por otras cosas','Necesito reconectar'],'options'))+
- section('Financial Freedom')+binary('money','¿Evitaste compras impulsivas?')+((dt(day).getDay()===0)?'':section('CEO Mode')+binary('work','¿Cerraste el trabajo a tu hora?'))+section('Personal Growth')+binary('music','¿Disfrutaste música o lectura?')+
+ financeSection()+((dt(day).getDay()===0)?'':section('CEO Mode')+binary('work','¿Cerraste el trabajo a tu hora?'))+section('Personal Growth')+binary('music','¿Disfrutaste música o lectura?')+
  section('Mi día')+note('win','¿Qué disfrutaste hoy?','Un momento para recordar…')+note('release','¿Qué puedes soltar esta noche?','Escribe aquí…')
  document.querySelectorAll('input,textarea').forEach(e=>{e.value=data[day]?.[e.name]??(e.type==='range'?5:'');if(e.inputMode==='decimal'){let unit=e.name==='weight'?' kg':'%';e.onfocus=()=>e.value=data[day]?.[e.name]||'';e.onblur=()=>e.value=data[day]?.[e.name]?data[day]?.[e.name]+unit:'';e.onblur()}})
  paint()
@@ -55,3 +55,18 @@ document.oninput=e=>{let f=e.target;get()[f.name]=f.inputMode==='decimal'?f.valu
 
 $('#export').onclick=()=>{let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));a.download='Project45-'+today+'.json';a.click()}
 change(today)
+
+function financeSection(){
+ const question=(key,label)=>'<div role="group" class="line" aria-label="'+label+'"><h3>'+label+'</h3><button data-key="'+key+'" data-i="0">No</button><button data-key="'+key+'" data-i="1">Sí</button></div>'
+ let reminders=[]
+ if(day>='2027-01-02'&&day<='2027-12-31'){
+ const d=dt(day)
+ if(d.getDay()===5)reminders.push('Viernes · Capturas de Amex personal, Amex casa y Plata.')
+ if(d.getDate()===15||dt(add(day,1)).getDate()===1)reminders.push('Cierre quincenal · Revisa tu hoja de finanzas.')
+ }
+ return '<div class="finance">'+section('Financial Freedom')+card(
+ question('money','¿Compré por impulso?')+
+ question('delivery','¿Pedí delivery?')+
+ question('financialCommitments','¿Respeté mis compromisos?'))+
+ reminders.map(t=>'<p>'+t+'</p>').join('')+'</div>'
+}

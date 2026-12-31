@@ -5,7 +5,7 @@ const data=JSON.parse(localStorage.getItem('p45')||'{}')
 const iso=d=>d.toLocaleDateString('sv-SE',{timeZone:'America/Mexico_City'}),dt=s=>new Date(s+'T12:00:00-06:00'),add=(s,n)=>{let d=dt(s);d.setDate(d.getDate()+n);return iso(d)}
 let today=iso(new Date()),day=today
 const names={sport:'training',jan:'lifeWithJan',alcohol:'Fit at 45',money:'Financial Freedom',music:'Personal Growth',calm:'Peace of Mind',work:'CEO Mode'}
-const choices={sport:['F45','Trekking','Otra','Descanso'],jan:['Sí, disfrutamos un momento juntos','Fue un día normal y tranquilo','Estuve demasiado absorbido por otras cosas','Necesito reconectar'],mood:['Agotado','Inquieto','Neutral','Tranquilo','Feliz']}
+const choices={kitchenClean:['Sí','No','No cociné'],sport:['F45','Trekking','Otra','Descanso'],jan:['Sí, disfrutamos un momento juntos','Fue un día normal y tranquilo','Estuve demasiado absorbido por otras cosas','Necesito reconectar'],mood:['Agotado','Inquieto','Neutral','Tranquilo','Feliz']}
 function value(k,i){return choices[k]?choices[k][i]:(k==='alcohol'||k==='money')?i===0:i===1}
 const get=()=>(data[day]??={}),section=(name,extra='')=>'<section><h2>'+name+'</h2>'+extra+'</section>',card=x=>'<article>'+x+'</article>'
 const group=(key,labels,kind='chips')=>'<div class="'+kind+'">'+labels.map((s,i)=>'<button type=button data-key="'+key+'" data-i="'+i+'">'+s+'</button>').join('')+'</div>'
@@ -72,6 +72,7 @@ function render(){
  financeSection()+section('Life with Jan')+jan+binary('dateJan','¿Tuvieron una cita?')+
  section('Peace of Mind')+mind+binary('calm','¿Tuviste un momento de calma?')+
  section('Fit at 45')+sport+note('food','¿Qué comiste?','Desayuno, comida y cena…')+
+ card('<h3 id="kitchen-question">¿Dejaste la cocina limpia después de cocinar?</h3><div role="group" aria-labelledby="kitchen-question">'+group('kitchenClean',choices.kitchenClean)+'</div>')+
  (sun?'':section('CEO Mode')+binary('work','¿Cerraste a tu hora?')+binary('delegated','¿Delegaste algo hoy?'))+
  section('Personal Growth')+binary('music','¿Disfrutaste música, cocina o lectura?')+binary('album','¿Escuchaste un disco completo?')+
  section('Mi día')+note('win','¿Qué disfrutaste?','Un momento para recordar…')+release)
